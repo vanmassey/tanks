@@ -38,8 +38,8 @@ Siphu-specific components may include:
 
 - [Driver roadmap](DRIVER-ROADMAP.md)
 - [Hardware test matrix](HARDWARE-TEST-MATRIX.md)
-- [VirtIO RNG design](drivers/viorng/DESIGN.md)
-- [VirtIO RNG test plan](drivers/viorng/TEST-PLAN.md)
+- [Existing viorand provider audit](drivers/viorand/AUDIT.md)
+- [viorand regression test plan](drivers/viorand/TEST-PLAN.md)
 - [Hardware inventory and QEMU tools](tools/README.md)
 
 The first reproducible hardware target is QEMU. Existing illumos VirtIO
