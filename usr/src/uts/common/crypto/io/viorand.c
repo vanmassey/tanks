@@ -435,6 +435,15 @@ viorand_provider_status(crypto_provider_handle_t provider __unused,
 static boolean_t
 viorand_submit_request(viorand_rdbuf_t *rb)
 {
+	/*
+	 * virtio_queue_poll() removes a completed chain from the in-flight
+	 * set, but it does not reset the chain's descriptor bookkeeping.
+	 * This routine is also used to resubmit a buffer after a short
+	 * completion, so clear the old descriptor state before appending
+	 * the next request.
+	 */
+	virtio_chain_clear(rb->rb_chain);
+
 	if (virtio_chain_append(rb->rb_chain,
 	    virtio_dma_cookie_pa(rb->rb_dma, 0),
 	    rb->rb_req_len,
