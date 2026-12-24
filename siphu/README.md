@@ -41,7 +41,11 @@ Siphu-specific components may include:
 - [Hardware test matrix](HARDWARE-TEST-MATRIX.md)
 - [Existing viorand provider audit](drivers/viorand/AUDIT.md)
 - [viorand regression test plan](drivers/viorand/TEST-PLAN.md)
+- [VirtIO console design](drivers/vioconsole/DESIGN.md)
+- [VirtIO console framework API map](drivers/vioconsole/API-MAP.md)
+- [VirtIO console test plan](drivers/vioconsole/TEST-PLAN.md)
 - [Hardware inventory and QEMU tools](tools/README.md)
+- [QEMU VirtIO console harness instructions](tools/qemu/README.md)
 
 The first reproducible hardware target is QEMU. Existing illumos VirtIO
 block and network drivers are used as the baseline; Siphu will add only
