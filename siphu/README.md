@@ -34,6 +34,18 @@ Siphu-specific components may include:
 - desktop integration;
 - hardware support additions where an actual gap is demonstrated.
 
+## Current engineering work
+
+- [Driver roadmap](DRIVER-ROADMAP.md)
+- [Hardware test matrix](HARDWARE-TEST-MATRIX.md)
+- [VirtIO RNG design](drivers/viorng/DESIGN.md)
+- [VirtIO RNG test plan](drivers/viorng/TEST-PLAN.md)
+- [Hardware inventory and QEMU tools](tools/README.md)
+
+The first reproducible hardware target is QEMU. Existing illumos VirtIO
+block and network drivers are used as the baseline; Siphu will add only
+hardware support that is demonstrably missing.
+
 ## Licensing boundary
 
 The illumos source tree remains under its existing upstream licences,
@@ -43,5 +55,3 @@ Original, separately maintained Siphu components in this directory are
 intended to use the BSD 3-Clause licence. Each new component must carry its
 own clear licence notice. Any code copied or adapted from upstream projects
 must retain its original licence and notices.
-
-See DRIVER-ROADMAP.md before proposing new hardware drivers.
