@@ -37,6 +37,7 @@ Siphu-specific components may include:
 ## Current engineering work
 
 - [Driver roadmap](DRIVER-ROADMAP.md)
+- [Device-support inventory](drivers/DEVICE-SUPPORT.md)
 - [Hardware test matrix](HARDWARE-TEST-MATRIX.md)
 - [Existing viorand provider audit](drivers/viorand/AUDIT.md)
 - [viorand regression test plan](drivers/viorand/TEST-PLAN.md)
