@@ -101,6 +101,23 @@ pts.c but without copying its pseudo-terminal pairing model.
   terminal line-discipline modules have been tested.
 - The endpoint is a byte stream, not a terminal emulator or boot console.
 
+## Kernel build and package registration
+
+The existing VirtIO clients establish the required build and packaging pattern:
+
+- Source: usr/src/uts/common/io/vioconsole/vioconsole.c and vioconsole.h.
+- Module Makefile: usr/src/uts/intel/vioconsole/Makefile, following
+  usr/src/uts/intel/vioblk/Makefile and linking against misc/virtio.
+- Object list: add VIOCONSOLE_OBJS = vioconsole.o to
+  usr/src/uts/common/Makefile.files.
+- Package manifest: usr/src/pkg/manifests/driver-serial-vioconsole.p5m.
+- Manual: usr/src/man/man4d/vioconsole.4d.
+
+The PCI alias convention is visible in the existing vioblk package manifest.
+VirtIO console is device type 3, so the legacy/transitional alias is
+pci1af4,1003 and the modern alias is pci1af4,1043,p. Confirm these against
+the selected specification revision and QEMU device model before packaging.
+
 ## Teardown
 
 The framework header documents the following approach for outstanding work:
@@ -125,13 +142,9 @@ current in-tree clients, adapting it for the additional STREAMS lifetime.
 
 - Pin the exact VirtIO specification revision and cite the console device
   configuration, queue layout and feature definitions.
-- Confirm how this gate binds PCI device type 3 to a driver and how the
-  corresponding driver configuration is registered.
-- Confirm the exact queue, DMA and completion APIs against the target headers.
-- Finalise the STREAMS open/close and flow-control state machine.
+- Confirm the STREAMS open/close and flow-control state machine.
 - Define lock ordering, deferred-work cancellation and detach with active I/O.
-- Identify the exact common kernel build integration files and validate the
-  module build target.
+- Confirm the module build and packaging paths with a full gate build.
 
 New Siphu-authored files may use BSD-3-Clause. Existing illumos files and
 third-party code retain their original licences.
