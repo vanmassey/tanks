@@ -1,14 +1,12 @@
-# Siphu VirtIO RNG driver work package
+# Superseded: VirtIO RNG design proposal
 
-This directory contains the design and test plan for the first proposed
-Siphu-specific illumos driver.
+This initial proposal is superseded. The illumos source tree already contains
+`viorand`, a VirtIO random-number provider registered with the Kernel
+Cryptographic Framework. Siphu must audit and improve that implementation
+rather than create a duplicate driver.
 
-- [Design](DESIGN.md)
-- [QEMU test plan](TEST-PLAN.md)
+See [the viorand audit](../viorand/AUDIT.md) and
+[the regression plan](../viorand/TEST-PLAN.md).
 
-The driver source is intentionally not included yet. The design must first be
-checked against the exact VirtIO API, random subsystem semantics, driver
-build conventions and module packaging at the Siphu base revision.
-
-Do not describe this driver as implemented, working, or supported until the
-completion criteria in DESIGN.md and TEST-PLAN.md have been met.
+The original proposal is retained as project history only. It is not an
+implementation specification.
