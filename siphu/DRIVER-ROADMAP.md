@@ -53,9 +53,11 @@ These are investigation targets, not claims that no implementation exists
 anywhere in the wider illumos ecosystem. Check the current source tree,
 distribution patches, and upstream projects before implementation.
 
-1. VirtIO RNG: expose a hypervisor-provided random source through the
-   illumos random framework. This is security-sensitive; entropy accounting,
-   health, blocking behaviour and failure handling must be reviewed carefully.
+1. VirtIO RNG: investigate a client for VirtIO device type 4. The existing
+   kernel random API exposes random_add_entropy(); its entropy estimate must
+   remain zero unless a separately reviewed trust policy justifies crediting
+   host-provided bytes. The current design and test plan are in
+   drivers/viorng/.
 2. VirtIO console: provide a useful guest console and multiport support using
    the existing VirtIO transport.
 3. VirtIO balloon: coordinate guest memory reclamation and inflation/deflation
@@ -77,6 +79,10 @@ QEMU is the first reproducible development target because its virtual devices
 can be configured explicitly and tested without depending on a physical
 machine.
 
+The Siphu QEMU launcher in tools/qemu/run-virtio-rng.sh attaches VirtIO block,
+network and RNG devices. It is a test harness only; it does not imply that a
+VirtIO RNG guest driver is implemented.
+
 The initial test profile should record:
 
 - machine type and firmware (BIOS or UEFI);
@@ -88,8 +94,9 @@ The initial test profile should record:
 - serial console configuration;
 - exact QEMU command line and guest image revision.
 
-Start with devices already supported by illumos: VirtIO block, VirtIO network,
-and VirtIO SCSI where appropriate. Do not claim these as new Siphu drivers.
+Start with devices already supported by illumos: VirtIO block and VirtIO
+network, plus VirtIO SCSI where appropriate. Do not claim these as new Siphu
+drivers.
 
 After the baseline boots, investigate missing VirtIO device classes one at a
 time. A candidate driver must have a specification reference, a design note,
@@ -97,6 +104,10 @@ a build integration plan, a functional test, and a failure-mode test before
 it is called complete.
 
 ## Hardware inventory procedure
+
+Run tools/hardware-inventory.sh on a target illumos system. It collects
+read-only system, PCI/device binding, network, USB, storage and service
+information. Review its output before sharing it.
 
 For each physical test machine, collect and retain:
 
@@ -130,21 +141,23 @@ name alone.
 
 ## Milestones
 
-### H0 — Baseline inventory
+### H0 — Baseline inventory and test tooling
 
-Document the current drivers and establish a repeatable QEMU boot and device
-inventory. No new kernel driver is claimed in this milestone.
+The read-only hardware inventory script and QEMU device launcher have been
+added. The next step is to run them against a real illumos guest and record
+the actual device bindings. The scripts have not yet been run against a
+Siphu guest.
 
 ### H1 — First new device driver
 
-Select one missing QEMU device after source audit. Produce a design note and
-a minimal, reviewable implementation. The VirtIO RNG is a candidate, subject
-to review of the random subsystem interface.
+The VirtIO RNG design and QEMU test plan are written. Driver source,
+build integration, compilation and functional tests remain outstanding.
+No new kernel driver is claimed in this milestone.
 
 ### H2 — Guest usability
 
-Investigate console, balloon and display support. Keep each driver in a
-separate change with its own tests.
+Investigate console and balloon support. Keep each driver in a separate
+change with its own specification review and tests.
 
 ### H3 — Physical hardware
 
