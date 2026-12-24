@@ -148,11 +148,16 @@ added. The next step is to run them against a real illumos guest and record
 the actual device bindings. The scripts have not yet been run against a
 Siphu guest.
 
-### H1 — First new device driver
+### H1 — Improve existing VirtIO random provider
 
-The VirtIO RNG design and QEMU test plan are written. Driver source,
-build integration, compilation and functional tests remain outstanding.
-No new kernel driver is claimed in this milestone.
+The source audit found that illumos already ships the `viorand` KCF provider.
+Siphu therefore will not create a duplicate RNG driver. This branch contains
+a narrow fix to clear a completed VirtIO descriptor chain before resubmitting
+it after a short completion. The audit and regression plan are in
+drivers/viorand/.
+
+The change still requires compilation and functional testing in an illumos
+guest. It is not yet considered verified.
 
 ### H2 — Guest usability
 
