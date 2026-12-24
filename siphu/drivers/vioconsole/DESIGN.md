@@ -1,30 +1,29 @@
 # VirtIO console guest-driver design investigation
 
-Status: design proposal only. No kernel driver has been implemented.
+Status: implementation design selected; kernel driver not yet implemented.
 
 ## Objective
 
-Add a guest-side VirtIO console client to illumos so a Siphu guest can exchange console input and output with a hypervisor-provided VirtIO console device. The first version should support exactly one console port. Multiport control queues, named ports and dynamic port creation are later work.
+Add a guest-side VirtIO console client to illumos so a Siphu guest can exchange console input and output with a hypervisor-provided VirtIO console device. Version 1 supports exactly one console port. Multiport control queues, named ports and dynamic port creation are later work.
 
 ## Source findings
 
-- The shared guest transport is in `usr/src/uts/common/io/virtio/`; the client API and lifecycle guidance are in `virtio.h`.
+- The shared guest transport is in usr/src/uts/common/io/virtio/; the client API and lifecycle guidance are in virtio.h.
 - The framework supports feature negotiation, queue allocation, descriptor chains, DMA synchronisation, polling, interrupts and teardown.
-- The framework's own header calls the interface uncommitted. A client must therefore be developed against a pinned illumos source revision and reviewed whenever that interface changes.
-- The illumos tree has `usr/src/cmd/bhyve/common/pci_virtio_console.c`. This is a bhyve host-side device emulator, not a guest-side kernel driver. It is useful as a protocol implementation reference, but it is not reusable guest driver code.
+- The framework header calls the client interface uncommitted. Pin the illumos source revision and review clients whenever the interface changes.
+- The illumos tree contains usr/src/cmd/bhyve/common/pci_virtio_console.c. This is a bhyve host-side device emulator, not a guest-side kernel driver. It is a protocol reference, not reusable guest driver code.
 - VirtIO console is device type 3. The standard single-port data queues are receive queue 0 and transmit queue 1 from the guest driver's perspective. Multiport adds control receive and transmit queues, followed by per-port data queues.
 
-## Scope for version 1
+## Version 1 scope
 
 In scope:
 - Match the VirtIO console PCI device.
 - Initialise through the existing illumos VirtIO framework.
-- Negotiate only features actually implemented by the driver.
+- Negotiate only features actually implemented.
 - Support one console port with receive and transmit queues.
-- Deliver host-to-guest bytes to a suitable illumos character/terminal interface.
-- Send guest output to the host.
+- Expose a STREAMS character-device endpoint.
 - Handle queue completion, buffer replenishment, device reset and detach safely.
-- Provide a testable QEMU configuration and documented manual test.
+- Provide a reproducible QEMU configuration and documented manual test.
 
 Out of scope:
 - Multiport feature and control queue protocol.
@@ -32,52 +31,69 @@ Out of scope:
 - Console resize events.
 - Emergency write feature.
 - Graphics terminal emulation.
-- Claiming the device as the system boot console before the normal console framework integration is understood.
-
-## Proposed architecture
-
-1. PCI attach identifies the device and calls `virtio_init()`.
-2. The client reads device configuration and advertised feature bits, then negotiates only the minimal supported feature set. The initial implementation should not negotiate multiport.
-3. Allocate receive queue 0 and transmit queue 1 using the shared framework. Queue sizes and descriptor limits must be bounded and checked.
-4. Allocate DMA-safe receive buffers, synchronise them for device access, append them to receive chains and submit them.
-5. On receive completion, synchronise the buffer for CPU access, validate the reported length against buffer capacity, deliver available bytes to the selected character/TTY layer, then clear and repost the chain.
-6. On transmit, copy or safely reference bounded output buffers, synchronise for device access, submit chains and reclaim them on completion.
-7. On detach/reset, stop new I/O, prevent further callbacks, drain or cancel outstanding work according to framework guarantees, free chains and DMA resources, and call `virtio_fini()` in the required order.
-
-This is a conceptual flow, not a claim that the current framework exposes every operation in precisely this form. Confirm each call and context against the target revision before coding.
+- Claiming the device as the system boot console.
 
 ## Character-device integration decision
 
-Do not invent a public device node or claim boot-console support yet. First inspect illumos character/STREAMS and terminal drivers to choose the least invasive interface. The first milestone can be a private test endpoint or a conventional character device if that fits existing driver practice. Boot-console integration should be a separate design because early boot ordering and console selection are distinct from ordinary runtime I/O.
+Use an ordinary STREAMS character driver as the first user-visible interface. This matches the existing illumos pseudo-terminal driver architecture and allows standard STREAMS modules, including terminal line-discipline modules, to be pushed above the endpoint by userland. It avoids creating a second terminal subsystem and keeps early boot console selection out of the first milestone.
 
-The user-visible interface must define blocking/nonblocking reads, write semantics, EOF/disconnect behaviour, buffer limits, poll/select support, permissions and multiple-open behaviour.
+The endpoint is a byte stream, not a terminal emulator. The initial device node should be named by the final devfs/driver configuration review; do not hard-code a /dev path in the kernel driver. One open stream owns one instance for version 1. Reject a second open with EBUSY until multi-open semantics have been designed.
 
-## Concurrency and failure requirements
+Expected behaviour:
+- M_DATA written by the stream head is queued on the write queue and transmitted in bounded chunks.
+- Received bytes are delivered upstream as M_DATA messages on the read queue.
+- Empty writes are accepted as no-ops.
+- Reads block according to normal STREAMS stream-head behaviour when no data is queued.
+- Host disconnect or device reset produces a clear hangup/error indication; the precise reconnection contract must be documented before implementation.
+- M_FLUSH is handled using normal STREAMS queue-flush conventions.
+- Unknown control messages are rejected or passed according to standard driver conventions; they must not be silently interpreted as data.
+- The driver does not claim SO_ISTTY until its line-discipline and controlling-terminal behaviour has been validated. Initial integration should expose a byte-stream endpoint; tty semantics are a separate acceptance step.
 
-- Interrupt handlers must do only work permitted in interrupt context; defer terminal delivery and potentially sleeping work.
-- Protect queue and instance state with a documented lock order.
-- Do not hold driver locks while calling into terminal/STREAMS code unless the relevant locking contract explicitly permits it.
-- Handle partial receive and transmit completions.
-- Bound memory use and reject invalid lengths.
-- Replenish receive buffers without unbounded allocation in interrupt context.
-- Handle host disconnect, device reset, queue starvation and detach while I/O is pending.
-- Do not assume a queue completion means the peer application consumed the bytes.
-- Do not trust host-provided input as a privileged command channel.
+The design is informed by the existing illumos STREAMS character driver in usr/src/uts/common/io/pts.c. In particular, use its qinit/streamtab and DDI_DEFINE_STREAM_OPS patterns as references, but do not copy its pseudo-terminal pairing or locking implementation.
+
+## Proposed architecture
+
+1. PCI attach identifies the VirtIO console device and calls virtio_init().
+2. Read the advertised device features and negotiate only the minimal supported set. Do not negotiate multiport.
+3. Allocate receive queue 0 and transmit queue 1. Confirm the exact queue layout against the selected VirtIO specification revision before coding.
+4. Allocate a fixed pool of DMA-safe receive and transmit buffers and descriptor chains. Avoid allocating memory in interrupt context.
+5. Pre-post receive buffers before completing initialisation and enabling interrupts.
+6. Receive queue interrupt handler repeatedly calls virtio_queue_poll() until NULL. It validates completion length and records completed buffers. It does not call STREAMS putnext(), allocate arbitrary buffers, or wait for userland.
+7. Schedule deferred receive work. The deferred worker copies completed bytes into bounded STREAMS mblk_t messages and delivers them upstream. It then recycles and reposts receive buffers after their contents are no longer referenced.
+8. The STREAMS write-side service procedure takes queued M_DATA messages, copies bounded chunks into available driver-owned transmit DMA slots, synchronises them for device access, and submits chains. It must preserve byte order and retain the source mblk until all bytes copied from it are accounted for.
+9. Transmit completion returns slots to the free pool and enables the STREAMS write service queue so queued messages can continue.
+10. On detach/reset, reject new I/O, prevent further queue callbacks, drain deferred work, stop the device, evacuate outstanding chains, free DMA resources, and call virtio_fini() in the framework-prescribed order.
+
+This architecture separates interrupt completion from STREAMS delivery and bounds memory use. It is a design, not a claim that the current branch has an implemented driver.
+
+## Concurrency and ownership rules
+
+- Define one documented lock order before implementing code. Do not call STREAMS queue routines while holding the VirtIO queue lock or a lock whose priority/context is incompatible with STREAMS.
+- Interrupt handlers only poll completed chains, update bounded completion state, and schedule deferred work.
+- A receive buffer cannot be reposted until the deferred worker has copied its contents or otherwise released ownership.
+- A transmit buffer cannot be reused until the device returns its chain.
+- The write service procedure must stop when no transmit slot is available and must be re-enabled by completion.
+- qprocsoff() and queue-private state teardown must be coordinated so no service procedure can access freed instance state.
+- Deferred work must be drained before freeing instance state, DMA mappings, or STREAMS queues.
+- Device-controlled completion lengths must be checked against the actual DMA buffer size.
+- Handle partial completions, queue starvation, host disconnect, reset, allocation failure and detach with I/O pending.
+- Never trust host-provided input as a privileged command channel.
 
 ## Build and licensing
 
-The eventual implementation will need a driver source directory, module registration, object-list integration, packaging metadata and a man page or equivalent documentation. These paths must be selected by following current illumos conventions and checked with the actual build system before committing code.
+The eventual implementation needs a driver source directory, module registration, object-list integration, packaging metadata and a man page or equivalent documentation. Select paths by following current illumos build conventions and verify them with the actual build system before committing code.
 
 New Siphu-authored files may use the Siphu BSD-3-Clause licence. Existing illumos CDDL files and third-party bhyve code retain their original licences. Do not copy bhyve implementation code into the driver without a separate provenance and licence review.
 
 ## Exit criteria
 
-The design is ready for implementation only after:
-- the target VirtIO specification revision and relevant console sections are cited;
-- the exact queue and feature definitions are confirmed;
-- a character/TTY integration choice is documented;
-- the framework API and callback contexts are mapped to the target source revision;
-- attach, detach, reset, interrupt, DMA and error paths are reviewed;
-- the QEMU test configuration is reproducible.
+Before the first kernel source commit:
+- cite and pin the VirtIO specification revision and relevant console sections;
+- confirm device ID matching and exact queue/feature definitions;
+- confirm the exact client framework API in the target gate;
+- review a real in-tree VirtIO client driver using that API;
+- review STREAMS driver conventions and relevant qinit/put/service/close contracts;
+- finalise lock ordering, deferred-work cancellation and DMA ownership;
+- confirm module build integration paths.
 
-The driver is complete only after it builds in a full illumos gate build and passes the functional and failure tests in `TEST-PLAN.md`.
+The driver is complete only after it builds in a full illumos gate build and passes the functional and failure tests in TEST-PLAN.md.
