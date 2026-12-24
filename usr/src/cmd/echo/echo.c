@@ -110,13 +110,14 @@ main(int argc, char *argv[])
 					continue;
 				case '0':
 					j = wd = 0;
-					while ((*++cp >= '0' && *cp <= '7') &&
-					    j++ < 3) {
+					while (j < 3 && cp + 1 < ep &&
+					    cp[1] >= '0' && cp[1] <= '7') {
+						cp++;
+						j++;
 						wd <<= 3;
 						wd |= (*cp - '0');
 					}
 					(void) putchar(wd);
-					--cp;
 					continue;
 
 				default:
